@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=900, initial-scale=1.0" />
+<title>Offline Health Tracker</title>
+<link rel="icon" href="favicon-32.png" sizes="32x32">
+<link rel="icon" href="favicon-16.png" sizes="16x16">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0d9488">
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  });
+}
+</script>
+<style>
+:root{--bg:#f3f4f6;--card:#fff;--text:#111827;--muted:#6b7280;--line:#d1d5db;--accent:#2563eb;--danger:#dc2626;--ok:#16a34a}*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--text)}header{background:#111827;color:#fff;padding:14px 16px;position:sticky;top:0;z-index:10}h1{margin:0;font-size:20px}.sub{font-size:13px;color:#d1d5db;margin-top:4px}main{max-width:900px;margin:0 auto;padding:14px}.topbar,details{background:var(--card);border-radius:14px;box-shadow:0 2px 8px rgba(0,0,0,.08);margin-bottom:12px;overflow:hidden}.topbar{padding:12px;display:grid;gap:10px;position:sticky;top:14px;z-index:9;border-radius:14px;box-shadow:0 4px 12px rgba(0,0,0,.12)}.date-row{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center}input,textarea,select,button{font:inherit}input[type=date],input[type=number],input[type=text],input[type=time],textarea,select{width:100%;border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff}textarea{min-height:82px;resize:vertical}button{border:0;border-radius:10px;padding:10px 12px;background:var(--accent);color:#fff;cursor:pointer;font-weight:600}button.secondary{background:#4b5563}button.danger{background:var(--danger)}button.ok{background:var(--ok)}button.small{padding:7px 9px;font-size:13px}summary{padding:14px;cursor:pointer;font-weight:700;background:#f9fafb;border-bottom:1px solid var(--line)}.section-body{padding:14px;display:grid;gap:12px}.field-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;border:1px solid var(--line);border-radius:12px;padding:10px;background:#fff}.field label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}.check-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}label.check{display:flex;align-items:center;gap:9px;border:1px solid var(--line);border-radius:10px;padding:10px;background:#fff}label.check input{width:20px;height:20px}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}.stat{background:#f9fafb;border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center}.stat strong{display:block;font-size:18px}.stat span{font-size:12px;color:var(--muted)}.actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-top:8px}.status{font-size:13px;color:var(--muted);min-height:20px}.hidden-file{display:none}.wide{grid-column:1/-1}.pill{display:inline-block;background:#e5e7eb;border-radius:999px;padding:3px 8px;font-size:12px;color:#374151;margin-left:6px}.resultBox{background:#ecfdf5;border:1px solid #bbf7d0;border-radius:12px;padding:12px}.resultBox strong{font-size:20px}canvas{width:100%;max-width:100%;height:280px;border:1px solid var(--line);border-radius:12px;background:#fff}@media(max-width:520px){.stats,.date-row{grid-template-columns:1fr}}
+</style></head>
+<body>
+
+<main>
+<section class="topbar"><div class="date-row"><button id="prevDay" class="secondary">◀ Day</button><input id="logDate" type="date"><button id="nextDay" class="secondary">Day ▶</button></div><button id="saveWholeDay" class="ok">Save whole day now</button><div class="field-grid"><label class="check"><input id="startDateLockEnabled" type="checkbox"> Lock earliest date</label><div class="field"><label>Start date</label><input id="startDateLockValue" type="date"></div><button id="setStartDate" class="secondary">Set selected date as start</button></div><div class="stats"><div class="stat"><strong id="recordsCount">0</strong><span>records stored</span></div><div class="stat"><strong id="elapsedSinceFirst">0d</strong><span>since first record</span></div><div class="stat"><strong id="currentDateLabel">--/--/----</strong><span>selected date</span></div><div class="stat"><strong id="saveState">Ready</strong><span>autosave status</span></div></div></section>
+<details open><summary>Daily checklist <span class="pill">global vitamin list</span></summary><div class="section-body"><div class="check-grid" id="checklist"></div><div class="actions"><button id="addCustom" class="secondary">Add vitamin/supplement for all days</button><button id="clearDay" class="danger">Clear this day</button></div></div></details>
+<details open><summary>Protein calculator</summary><div class="section-body"><div class="field-grid"><div class="field"><label>Body weight kg</label><input id="proteinWeight" type="number" step="0.1" placeholder="80"></div><div class="field"><label>Protein target g/kg</label><input id="proteinPerKg" type="number" step="0.1" placeholder="1.6"></div><div class="field"><label>Daily target grams</label><input id="proteinTarget" type="number" step="1" placeholder="Auto or manual"></div></div><div class="resultBox"><div>Protein eaten today: <strong id="proteinTotal">0g</strong></div><div>Protein target: <strong id="proteinTargetLabel">0g</strong></div><div>Remaining: <strong id="proteinRemaining">0g</strong></div></div><div class="field-grid"><div class="field"><label>Choose saved protein source</label><select id="savedProteinSource"><option value="">-- Select saved source --</option></select></div><div class="field"><label>New or selected source</label><input id="proteinSourceName" type="text" placeholder="Yoghurt, pea protein, eggs..."></div><div class="field"><label>Protein grams</label><input id="proteinSourceGrams" type="number" step="0.1" placeholder="18"></div><div class="field wide"><label>Optional serving notes</label><textarea id="proteinSourceNotes" placeholder="Example: 200g serving, mixed with yoghurt..."></textarea></div><label class="check wide"><input id="saveProteinSourceToDropdown" type="checkbox" checked> Save this source to dropdown</label><button id="addProteinEntry" class="secondary" type="button">Add protein</button></div><div id="proteinSources" class="section-body" style="padding:0;"></div></div></details>
+<details open><summary>Blood sugar</summary><div class="section-body"><div class="field-grid"><div class="field"><label>Fasting blood glucose mmol/L</label><input id="fastingGlucose" type="number" step="0.1" placeholder="5.6"></div><div class="field"><label>Post dinner sugar mmol/L</label><input id="postDinnerGlucose" type="number" step="0.1" placeholder="7.2"></div><div class="field"><label>2 hours after dinner mmol/L</label><input id="twoHourDinnerGlucose" type="number" step="0.1" placeholder="6.5"></div></div></div></details>
+<details><summary>Minoxidil and Finasteride</summary><div class="section-body"><div class="field-grid"><div class="field"><label>Minoxidil type</label><select id="minDose"><option value="">Select</option><option value="2.5mg oral">2.5mg oral</option><option value="topical">Topical</option></select></div><div class="field"><label>Minoxidil applied/taken</label><select id="minTaken"><option value="">Select</option><option>Yes</option><option>No</option></select></div><div class="field"><label>Finasteride type</label><select id="finDose"><option value="">Select</option><option value="1.25mg oral">1.25mg oral</option><option value="topical fin">Topical fin</option></select></div><div class="field"><label>Finasteride taken</label><select id="finTaken"><option value="">Select</option><option>Yes</option><option>No</option></select></div></div><div class="field-grid">
+<div class="field"><label class="check"><input id="dermarollerDone" type="checkbox"> Dermaroller</label></div>
+<div class="field"><label class="check"><input id="lasercapDone" type="checkbox"> Laser cap</label></div>
+<div class="field"><label class="check"><input id="alpecinDone" type="checkbox"> Alpecin</label></div>
+<div class="field"><label class="check"><input id="nizoralDone" type="checkbox"> Nizoral</label></div>
+</div>
+<div class="field"><label>Hair treatment notes</label><textarea id="hairNotes" placeholder="Side effects, shedding, scalp notes, missed doses..."></textarea></div></div></details>
+<details><summary>Exercise tracker</summary><div class="section-body"><div id="exerciseList" class="section-body" style="padding:0;"></div><button id="addExercise" class="secondary">Add exercise</button></div></details>
+
+<details>
+<summary>Fasted / Non-fasted</summary>
+<div class="section-body">
+<div class="field-grid">
+<div class="field">
+<label>Fasting state</label>
+<select id="fastingState">
+<option value="">Select</option>
+<option value="Fasted">Fasted</option>
+<option value="Non-fasted">Non-fasted</option>
+</select>
+</div>
+<div class="field">
+<label>Fasting hours</label>
+<input id="fastingHours" type="number" step="0.5" placeholder="16">
+</div>
+</div>
+<div class="field">
+<label>Fasted / non-fasted notes</label>
+<textarea id="fastingNotes" placeholder="Example: morning fasted, broke fast at 4:30, non-fasted dinner..."></textarea>
+</div>
+</div>
+</details>
+
+<details>
+<summary>Measurements</summary>
+<div class="section-body">
+<div class="field-grid">
+<div class="field"><label>Weight kg</label><input id="measureWeight" type="number" step="0.1" placeholder="80.0"></div>
+<div class="field"><label>Waist cm</label><input id="measureWaist" type="number" step="0.1" placeholder="90.0"></div>
+<div class="field"><label>Body fat %</label><input id="measureFat" type="number" step="0.1" placeholder="25.0"></div>
+<div class="field"><label>Left grip strength kg</label><input id="measureLeftGrip" type="number" step="0.1" placeholder="40.0"></div>
+<div class="field"><label>Right grip strength kg</label><input id="measureRightGrip" type="number" step="0.1" placeholder="42.0"></div>
+<div class="field"><label>Blood pressure systolic mmHg</label><input id="measureBPSys" type="number" step="1" placeholder="120"></div>
+<div class="field"><label>Blood pressure diastolic mmHg</label><input id="measureBPDia" type="number" step="1" placeholder="80"></div>
+<div class="field"><label>Heart rate bpm</label><input id="measureHeartRate" type="number" step="1" placeholder="70"></div>
+</div>
+<div id="customMeasurementList" class="section-body" style="padding:0;"></div>
+<button id="addCustomMeasurement" class="secondary">Add extra measurement</button>
+</div>
+</details>
+<details><summary>Meals and notes</summary><div class="section-body"><div class="field"><label>4:30 snack</label><textarea id="snack" placeholder="Snack, supplements, notes..."></textarea></div><div class="field"><label>Dinner</label><textarea id="dinner" placeholder="Dinner, supplements, notes..."></textarea></div><div class="field"><label>General notes</label><textarea id="notes" placeholder="Anything else..."></textarea></div></div></details>
+<details><summary>Charts</summary><div class="section-body">
+<div class="field-grid">
+<div class="field"><label>Chart category</label><select id="chartCategory"><option value="measurement">Measurements</option><option value="fixedMeasurements">Measurements</option><option value="bloodSugar">Blood sugar</option><option value="protein">Protein</option><option value="fasting">Fasting</option><option value="exercise">Exercise</option></select></div>
+<div class="field"><label>Chart item</label><select id="chartItem"></select></div>
+<div class="field"><label>Date range</label><select id="chartRange"><option value="7">Last 7 records</option><option value="30" selected>Last 30 records</option><option value="90">Last 90 records</option><option value="all">All records</option></select></div>
+</div>
+<canvas id="chartCanvas" width="900" height="320"></canvas>
+<div class="status" id="chartStatus">Choose a chart item.</div>
+<button id="refreshCharts" class="secondary">Refresh chart</button>
+</div></details>
+<details><summary>Backup and restore</summary><div class="section-body"><div class="actions"><button id="exportJson" class="ok">Export JSON</button><button id="exportCsv" class="ok">Export CSV</button><button id="importBtn" class="secondary">Import JSON</button><button id="clearAll" class="danger">Clear daily records</button></div><input id="importFile" class="hidden-file" type="file" accept="application/json"><div class="status" id="status"></div></div></details>
+<details><summary>Cloud sync <span class="pill">laptop &harr; PC</span></summary><div class="section-body">
+<div class="field-grid">
+<div class="field"><label>GitHub personal access token (gist scope only)</label><input id="cloudToken" type="password" placeholder="ghp_..."></div>
+<div class="field"><label>Gist ID</label><input id="cloudGistId" type="text" placeholder="Leave blank, click Create new gist"></div>
+</div>
+<label class="check"><input id="cloudEnabled" type="checkbox"> Enable cloud sync on this device</label>
+<div class="actions">
+<button id="createGistBtn" class="secondary">Create new gist</button>
+<button id="syncNowBtn" class="ok">Sync now</button>
+</div>
+<div class="status" id="cloudStatus">Not configured. Enter a token + gist ID on both devices (same gist ID on both).</div>
+</div></details>
+</main>
+<script>
+const DB_NAME='offline-health-tracker-db-v4',SETTINGS_STORE='settings',LOG_STORE='logs',DB_VERSION=1;
+const defaultItems=['Vitamin D3','K2','CoQ10','Berberine','Metformin','Creatine','Taurine','NAC','Fish oil','Sulforaphane','Beetroot powder'];
+const defaultMeasurements=[];
+let globalItems=[],globalExercises=[],globalMeasurements=[],proteinSavedSources=[],startDateLock={enabled:false,date:''},cloudSync={enabled:false,token:'',gistId:'',filename:'health-tracker-sync.json',lastSynced:'',clockOffsetMs:0},db,saveTimer,cloudPushTimer,currentLog=blankLog(todayIso());const el=id=>document.getElementById(id);
+function nowIso(){return new Date(Date.now()+(cloudSync.clockOffsetMs||0)).toISOString()}
+function captureClockOffset(res){try{const d=res.headers.get('date');if(d){const server=new Date(d).getTime();if(!isNaN(server))cloudSync.clockOffsetMs=server-Date.now()}}catch(e){}}
+function todayIso(){const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)}
+function formatAuDate(iso){if(!iso)return'--/--/----';const[y,m,d]=iso.split('-');return`${d}/${m}/${y}`}
+function blankLog(date){return{date,checks:{},protein:{weight:'',perKg:'',target:'',sources:[]},bloodSugar:{fasting:'',postDinner:'',twoHourDinner:''},fastingStatus:{state:'',hours:'',notes:''},hairTreatment:{minDose:'',minTaken:'',finDose:'',finTaken:'',dermaroller:false,lasercap:false,alpecin:false,nizoral:false,notes:''},measurements:defaultMeasurements.map(m=>({...m})),exercises:[],snack:'',dinner:'',notes:'',updatedAt:new Date().toISOString()}}
+function openDb(){return new Promise((res,rej)=>{const r=indexedDB.open(DB_NAME,DB_VERSION);r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains(LOG_STORE))d.createObjectStore(LOG_STORE,{keyPath:'date'});if(!d.objectStoreNames.contains(SETTINGS_STORE))d.createObjectStore(SETTINGS_STORE,{keyPath:'key'})};r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+function store(n,m='readonly'){return db.transaction(n,m).objectStore(n)}
+function getSetting(k,f){return new Promise(res=>{const r=store(SETTINGS_STORE).get(k);r.onsuccess=()=>res(r.result?.value??f);r.onerror=()=>res(f)})}
+function putSetting(k,v){return new Promise((res,rej)=>{const r=store(SETTINGS_STORE,'readwrite').put({key:k,value:v});r.onsuccess=()=>res();r.onerror=()=>rej(r.error)})}
+async function loadGlobalItems(){globalItems=await getSetting('globalItems',[]);if(!Array.isArray(globalItems))globalItems=[];globalExercises=await getSetting('globalExercises',[]);if(!Array.isArray(globalExercises))globalExercises=[];globalMeasurements=await getSetting('globalMeasurements',[]);if(!Array.isArray(globalMeasurements))globalMeasurements=[];proteinSavedSources=await getSetting('proteinSavedSources',[]);if(!Array.isArray(proteinSavedSources))proteinSavedSources=[]} async function saveGlobalItems(){await putSetting('globalItems',globalItems)}async function saveGlobalExercises(){await putSetting('globalExercises',globalExercises)}async function saveGlobalMeasurements(){await putSetting('globalMeasurements',globalMeasurements)}async function saveProteinSavedSources(){await putSetting('proteinSavedSources',proteinSavedSources)}async function loadStartDateLock(){startDateLock=await getSetting('startDateLock',{enabled:false,date:'',updatedAt:''});if(!startDateLock||typeof startDateLock!=='object')startDateLock={enabled:false,date:'',updatedAt:''}}async function saveStartDateLock(){startDateLock.updatedAt=nowIso();await putSetting('startDateLock',startDateLock)}
+async function loadCloudSync(){const loaded=await getSetting('cloudSync',null);if(loaded&&typeof loaded==='object')cloudSync={...cloudSync,...loaded}}async function saveCloudSync(){await putSetting('cloudSync',cloudSync)}
+function getRawLog(date){return new Promise(res=>{const r=store(LOG_STORE).get(date);r.onsuccess=()=>res(r.result||null);r.onerror=()=>res(null)})}
+function normaliseLog(raw,requestedDate){const base=blankLog(requestedDate||raw?.date||todayIso()),src=raw&&typeof raw==='object'?raw:{},log={...base,...src};log.date=log.date||requestedDate||todayIso();log.checks=log.checks&&typeof log.checks==='object'&&!Array.isArray(log.checks)?log.checks:{};if(Array.isArray(src.customItems)){for(const i of src.customItems){if(i&&!globalItems.includes(i)&&!defaultItems.includes(i))globalItems.push(i)}}log.protein=log.protein&&typeof log.protein==='object'&&!Array.isArray(log.protein)?{weight:log.protein.weight||'',perKg:log.protein.perKg||'',target:log.protein.target||'',sources:Array.isArray(log.protein.sources)?log.protein.sources.map(s=>({name:s?.name||'',grams:s?.grams||'',notes:s?.notes||''})):[]}:{weight:'',perKg:'',target:'',sources:[]};log.bloodSugar=log.bloodSugar&&typeof log.bloodSugar==='object'&&!Array.isArray(log.bloodSugar)?{fasting:log.bloodSugar.fasting||'',postDinner:log.bloodSugar.postDinner||'',twoHourDinner:log.bloodSugar.twoHourDinner||''}:{fasting:'',postDinner:'',twoHourDinner:''};log.fastingStatus=log.fastingStatus&&typeof log.fastingStatus==='object'&&!Array.isArray(log.fastingStatus)?{state:log.fastingStatus.state||'',hours:log.fastingStatus.hours||'',notes:log.fastingStatus.notes||''}:{state:'',hours:'',notes:''};log.fixedMeasurements=log.fixedMeasurements&&typeof log.fixedMeasurements==='object'&&!Array.isArray(log.fixedMeasurements)?{weight:log.fixedMeasurements.weight||'',waist:log.fixedMeasurements.waist||'',fat:log.fixedMeasurements.fat||'',leftGrip:log.fixedMeasurements.leftGrip||'',rightGrip:log.fixedMeasurements.rightGrip||'',bpSys:log.fixedMeasurements.bpSys||'',bpDia:log.fixedMeasurements.bpDia||'',heartRate:log.fixedMeasurements.heartRate||''}:{weight:'',waist:'',fat:'',leftGrip:'',rightGrip:'',bpSys:'',bpDia:'',heartRate:''};log.customMeasurements=Array.isArray(log.customMeasurements)?log.customMeasurements.map(m=>({name:m?.name||'',value:m?.value||'',unit:m?.unit||'',time:m?.time||'',notes:m?.notes||''})):[];log.hairTreatment=log.hairTreatment&&typeof log.hairTreatment==='object'&&!Array.isArray(log.hairTreatment)?{minDose:log.hairTreatment.minDose||'',minTaken:log.hairTreatment.minTaken||'',finDose:log.hairTreatment.finDose||'',finTaken:log.hairTreatment.finTaken||'',dermaroller:!!log.hairTreatment.dermaroller,lasercap:!!log.hairTreatment.lasercap,alpecin:!!log.hairTreatment.alpecin,nizoral:!!log.hairTreatment.nizoral,notes:log.hairTreatment.notes||''}:{minDose:'',minTaken:'',finDose:'',finTaken:'',dermaroller:false,lasercap:false,alpecin:false,nizoral:false,notes:''};log.measurements=Array.isArray(log.measurements)?log.measurements.map(m=>({name:m?.name||'',value:m?.value||'',unit:m?.unit||'',time:m?.time||'',notes:m?.notes||''})):[];
+
+  log.measurements.forEach(m=>{
+    if(m.name && !globalMeasurements.some(g=>g.name?.toLowerCase()===m.name.toLowerCase())){
+      globalMeasurements.push({
+        name:m.name,
+        unit:m.unit||'',
+        time:'',
+        notes:'',
+        value:''
+      });
+    }
+  });
+
+  const combinedDefaults=[...defaultMeasurements,...globalMeasurements];
+
+  const existingNames=log.measurements.map(m=>(m.name||'').toLowerCase());
+
+  combinedDefaults.forEach(def=>{
+    if(def.name && !existingNames.includes(def.name.toLowerCase())){
+      log.measurements.push({
+        name:def.name,
+        value:'',
+        unit:def.unit||'',
+        time:'',
+        notes:''
+      });
+    }
+  });log.exercises=Array.isArray(log.exercises)?log.exercises.map(x=>({type:x?.type||'',minutes:x?.minutes||'',calories:x?.calories||'',distance:x?.distance||'',notes:x?.notes||''})):[];
+  log.exercises.forEach(ex=>{
+    if(ex.type&&!globalExercises.includes(ex.type)){
+      globalExercises.push(ex.type);
+    }
+  });
+  log.snack=log.snack||'';log.dinner=log.dinner||'';log.notes=log.notes||'';log.updatedAt=log.updatedAt||new Date().toISOString();delete log.customItems;return log}
+function getLog(date){return new Promise((res,rej)=>{const r=store(LOG_STORE).get(date);r.onsuccess=()=>{const raw=r.result;res(raw&&raw.deleted?blankLog(date):normaliseLog(raw||blankLog(date),date))};r.onerror=()=>rej(r.error)})} function putLog(log){const clean=normaliseLog(log,log.date);if(log&&log.deleted)clean.deleted=true;clean.updatedAt=nowIso();return new Promise((res,rej)=>{const r=store(LOG_STORE,'readwrite').put(clean);r.onsuccess=()=>res();r.onerror=()=>rej(r.error)})} function getAllLogsRaw(){return new Promise((res,rej)=>{const r=store(LOG_STORE).getAll();r.onsuccess=()=>res(r.result.map(l=>{const n=normaliseLog(l,l.date);if(l&&l.deleted)n.deleted=true;return n}).sort((a,b)=>a.date.localeCompare(b.date)));r.onerror=()=>rej(r.error)})} async function getAllLogs(){return(await getAllLogsRaw()).filter(l=>!l.deleted)} function deleteLog(date){return putLog({...blankLog(date),deleted:true})} async function clearAllLogs(){const all=await getAllLogs();for(const log of all){await deleteLog(log.date)}}
+function makeField(t,input){const w=document.createElement('div');w.className='field';const l=document.createElement('label');l.textContent=t;w.append(l,input);return w} function checklistItems(){return [...defaultItems,...globalItems]}
+function renderChecklist(){const box=el('checklist');box.innerHTML='';checklistItems().forEach(item=>{const label=document.createElement('label');label.className='check';const input=document.createElement('input');input.type='checkbox';input.checked=!!currentLog.checks[item];input.addEventListener('change',()=>{currentLog.checks[item]=input.checked;queueSave()});const span=document.createElement('span');span.textContent=item;label.append(input,span);box.appendChild(label)})}
+function renderSavedProteinSources(){const select=el('savedProteinSource');if(!select)return;select.innerHTML='<option value="">-- Select saved source --</option>';const srcName=s=>typeof s==='string'?s:(s.name||'');const srcGrams=s=>typeof s==='string'?'':(s.grams!=null?String(s.grams):'');const srcNotes=s=>typeof s==='string'?'':(s.notes||'');proteinSavedSources.slice().sort((a,b)=>srcName(a).localeCompare(srcName(b))).forEach(source=>{const opt=document.createElement('option');opt.dataset.name=srcName(source);opt.dataset.grams=srcGrams(source);opt.dataset.notes=srcNotes(source);opt.value=srcName(source);const g=srcGrams(source);opt.textContent=g?`${srcName(source)} (${g}g)`:srcName(source);select.appendChild(opt)})}
+function renderProtein(){renderSavedProteinSources();const list=el('proteinSources');list.innerHTML='';currentLog.protein.sources=Array.isArray(currentLog.protein.sources)?currentLog.protein.sources:[];if(!currentLog.protein.sources.length){const e=document.createElement('div');e.className='status';e.textContent='No protein sources added for this day.';list.appendChild(e)}currentLog.protein.sources.forEach((s,i)=>{const wrap=document.createElement('div');wrap.className='field-grid';const summary=document.createElement('div');summary.className='field wide';summary.innerHTML='<label>Protein entry</label><div class="resultBox"><strong>'+escapeHtml(s.name||'Unnamed source')+'</strong><br>'+(s.grams||0)+'g protein'+(s.notes?'<br><span style="font-size:13px;color:var(--muted)">'+escapeHtml(s.notes)+'</span>':'')+'</div>';const rem=document.createElement('button');rem.className='danger small';rem.type='button';rem.textContent='Remove source';rem.addEventListener('click',()=>{currentLog.protein.sources.splice(i,1);renderProtein();queueSave();updateProteinTotals()});wrap.append(summary,rem);list.appendChild(wrap)});updateProteinTotals()}
+function escapeHtml(text){const d=document.createElement('div');d.textContent=String(text??'');return d.innerHTML}
+async function addProteinEntry(){const name=el('proteinSourceName').value.trim();const grams=el('proteinSourceGrams').value;const notes=el('proteinSourceNotes').value.trim();if(!name){alert('Please enter or choose a protein source.');return}if(!(parseFloat(grams)>0)){alert('Please enter grams of protein.');return}currentLog.protein.sources=Array.isArray(currentLog.protein.sources)?currentLog.protein.sources:[];currentLog.protein.sources.push({name,grams,notes});if(el('saveProteinSourceToDropdown').checked){const srcName=s=>typeof s==='string'?s:s.name;const existingIdx=proteinSavedSources.findIndex(x=>srcName(x).toLowerCase()===name.toLowerCase());if(existingIdx===-1){proteinSavedSources.push({name,grams,notes})}else{proteinSavedSources[existingIdx]={name,grams,notes}}proteinSavedSources.sort((a,b)=>srcName(a).localeCompare(srcName(b)));await saveProteinSavedSources()}el('proteinSourceName').value='';el('proteinSourceGrams').value='';el('proteinSourceNotes').value='';el('savedProteinSource').value='';renderProtein();queueSave();updateProteinTotals()}
+function updateProteinTotals(){const w=parseFloat(el('proteinWeight').value)||0,p=parseFloat(el('proteinPerKg').value)||0,m=parseFloat(el('proteinTarget').value)||0,target=m||(w*p)||0,total=(currentLog.protein?.sources||[]).reduce((sum,s)=>sum+(parseFloat(s.grams)||0),0);el('proteinTotal').textContent=total.toFixed(1)+'g';el('proteinTargetLabel').textContent=target.toFixed(1)+'g';el('proteinRemaining').textContent=Math.max(target-total,0).toFixed(1)+'g'}
+function renderRepeatingList(id,items,kind,fields){const list=el(id);list.innerHTML='';if(!items.length){const e=document.createElement('div');e.className='status';e.textContent=`No ${kind} added for this day.`;list.appendChild(e);return}items.forEach((item,i)=>{const wrap=document.createElement('div');wrap.className='field-grid';fields.forEach(f=>{const input=f.type==='textarea'?document.createElement('textarea'):document.createElement('input');if(f.type!=='textarea')input.type=f.type||'text';if(f.step)input.step=f.step;input.placeholder=f.placeholder||'';input.value=item[f.key]||'';input.addEventListener('input',()=>{items[i][f.key]=input.value;queueSave()});const field=makeField(f.label,input);if(f.wide)field.classList.add('wide');wrap.appendChild(field)});const rem=document.createElement('button');rem.className='danger small';rem.type='button';rem.textContent=`Remove ${kind.slice(0,-1)}`;rem.addEventListener('click',()=>{items.splice(i,1);renderAllLists();queueSave()});wrap.appendChild(rem);list.appendChild(wrap)})}
+function renderAllLists(){if(!el('measurementList')){renderRepeatingList('exerciseList',currentLog.exercises,'exercises',[{key:'type',label:'Exercise type',placeholder:'Walking, weights, cycling...'},{key:'minutes',label:'Duration minutes',type:'number',step:'1'},{key:'calories',label:'Calories estimate',type:'number',step:'1'},{key:'distance',label:'Distance km',type:'number',step:'0.1'},{key:'notes',label:'Exercise notes',type:'textarea',wide:true}]);return;}renderRepeatingList('measurementList',currentLog.measurements,'measurements',[{key:'name',label:'Measurement name',placeholder:'Weight, ketones, waist...'},{key:'value',label:'Value',placeholder:'80.5'},{key:'unit',label:'Unit',placeholder:'kg, mmol/L, mm...'},{key:'time',label:'Time',type:'time'},{key:'notes',label:'Notes',type:'textarea',wide:true}]);renderRepeatingList('exerciseList',currentLog.exercises,'exercises',[{key:'type',label:'Exercise type',placeholder:'Walking, weights, cycling...'},{key:'minutes',label:'Duration minutes',type:'number',step:'1'},{key:'calories',label:'Calories estimate',type:'number',step:'1'},{key:'distance',label:'Distance km',type:'number',step:'0.1'},{key:'notes',label:'Exercise notes',type:'textarea',wide:true}])}
+function enforceStartDate(date){if(startDateLock.enabled&&startDateLock.date&&date<startDateLock.date){el('status').textContent=`Start date lock is on. Earliest date is ${formatAuDate(startDateLock.date)}.`;return startDateLock.date}return date}function renderStartDateLock(){el('startDateLockEnabled').checked=!!startDateLock.enabled;el('startDateLockValue').value=startDateLock.date||''}
+function renderCustomMeasurements(){
+  const list=el('customMeasurementList');
+  if(!list)return;
+  list.innerHTML='';
+  currentLog.customMeasurements=Array.isArray(currentLog.customMeasurements)?currentLog.customMeasurements:[];
+  if(currentLog.customMeasurements.length===0){
+    const empty=document.createElement('div');
+    empty.className='status';
+    empty.textContent='No extra measurements added for this day.';
+    list.appendChild(empty);
+    return;
+  }
+  currentLog.customMeasurements.forEach((m,index)=>{
+    const wrap=document.createElement('div');
+    wrap.className='field-grid';
+
+    const name=document.createElement('input');
+    name.type='text';
+    name.placeholder='Measurement name';
+    name.value=m.name||'';
+
+    const value=document.createElement('input');
+    value.type='text';
+    value.placeholder='Value';
+    value.value=m.value||'';
+
+    const unit=document.createElement('input');
+    unit.type='text';
+    unit.placeholder='Unit';
+    unit.value=m.unit||'';
+
+    const time=document.createElement('input');
+    time.type='time';
+    time.value=m.time||'';
+
+    const notes=document.createElement('textarea');
+    notes.placeholder='Notes';
+    notes.value=m.notes||'';
+
+    const fields=[['name',name],['value',value],['unit',unit],['time',time],['notes',notes]];
+    fields.forEach(([key,input])=>{
+      input.addEventListener('input',()=>{
+        currentLog.customMeasurements[index][key]=input.value;
+        queueSave();
+      });
+    });
+
+    const remove=document.createElement('button');
+    remove.className='danger small';
+    remove.type='button';
+    remove.textContent='Remove extra measurement';
+    remove.addEventListener('click',()=>{
+      currentLog.customMeasurements.splice(index,1);
+      renderCustomMeasurements();
+      queueSave();
+    });
+
+    const notesField=makeField('Notes',notes);
+    notesField.classList.add('wide');
+
+    wrap.append(
+      makeField('Measurement name',name),
+      makeField('Value',value),
+      makeField('Unit',unit),
+      makeField('Time',time),
+      notesField,
+      remove
+    );
+    list.appendChild(wrap);
+  });
+}
+function renderLog(){currentLog=normaliseLog(currentLog,currentLog.date);el('logDate').value=currentLog.date;el('currentDateLabel').textContent=formatAuDate(currentLog.date);renderStartDateLock();el('proteinWeight').value=currentLog.protein.weight||'';el('proteinPerKg').value=currentLog.protein.perKg||'';el('proteinTarget').value=currentLog.protein.target||'';el('fastingGlucose').value=currentLog.bloodSugar.fasting||'';el('postDinnerGlucose').value=currentLog.bloodSugar.postDinner||'';el('twoHourDinnerGlucose').value=currentLog.bloodSugar.twoHourDinner||'';el('measureWeight').value=currentLog.fixedMeasurements?.weight||'';el('measureWaist').value=currentLog.fixedMeasurements?.waist||'';el('measureFat').value=currentLog.fixedMeasurements?.fat||'';el('measureLeftGrip').value=currentLog.fixedMeasurements?.leftGrip||'';el('measureRightGrip').value=currentLog.fixedMeasurements?.rightGrip||'';el('measureBPSys').value=currentLog.fixedMeasurements?.bpSys||'';el('measureBPDia').value=currentLog.fixedMeasurements?.bpDia||'';el('measureHeartRate').value=currentLog.fixedMeasurements?.heartRate||'';el('fastingState').value=currentLog.fastingStatus?.state||'';el('fastingHours').value=currentLog.fastingStatus?.hours||'';el('fastingNotes').value=currentLog.fastingStatus?.notes||'';el('minDose').value=currentLog.hairTreatment.minDose||'';el('minTaken').value=currentLog.hairTreatment.minTaken||'';el('finDose').value=currentLog.hairTreatment.finDose||'';el('finTaken').value=currentLog.hairTreatment.finTaken||'';el('dermarollerDone').checked=!!currentLog.hairTreatment.dermaroller;el('lasercapDone').checked=!!currentLog.hairTreatment.lasercap;el('alpecinDone').checked=!!currentLog.hairTreatment.alpecin;el('nizoralDone').checked=!!currentLog.hairTreatment.nizoral;el('hairNotes').value=currentLog.hairTreatment.notes||'';el('snack').value=currentLog.snack||'';el('dinner').value=currentLog.dinner||'';el('notes').value=currentLog.notes||'';renderChecklist();renderProtein();renderAllLists()}
+function readFormIntoLog(){currentLog.date=el('logDate').value;currentLog.protein={weight:el('proteinWeight').value,perKg:el('proteinPerKg').value,target:el('proteinTarget').value,sources:currentLog.protein?.sources||[]};currentLog.bloodSugar={fasting:el('fastingGlucose').value,postDinner:el('postDinnerGlucose').value,twoHourDinner:el('twoHourDinnerGlucose').value};currentLog.fixedMeasurements={weight:el('measureWeight').value,waist:el('measureWaist').value,fat:el('measureFat').value,leftGrip:el('measureLeftGrip').value,rightGrip:el('measureRightGrip').value,bpSys:el('measureBPSys').value,bpDia:el('measureBPDia').value,heartRate:el('measureHeartRate').value};currentLog.fastingStatus={state:el('fastingState').value,hours:el('fastingHours').value,notes:el('fastingNotes').value};currentLog.hairTreatment={minDose:el('minDose').value,minTaken:el('minTaken').value,finDose:el('finDose').value,finTaken:el('finTaken').value,dermaroller:el('dermarollerDone').checked,lasercap:el('lasercapDone').checked,alpecin:el('alpecinDone').checked,nizoral:el('nizoralDone').checked,notes:el('hairNotes').value};currentLog.snack=el('snack').value;currentLog.dinner=el('dinner').value;currentLog.notes=el('notes').value;currentLog=normaliseLog(currentLog,currentLog.date)}
+
+async function saveWholeDayNow(){
+  clearTimeout(saveTimer);
+  el('saveState').textContent='Saving...';
+  readFormIntoLog();
+  await putLog(currentLog);
+  await updateCounters();
+  el('saveState').textContent='Saved';
+  el('status').textContent=`Manually saved ${formatAuDate(currentLog.date)}`;
+  if(typeof refreshChart==='function') refreshChart();
+  schedulePushToCloud();
+}
+function queueSave(){clearTimeout(saveTimer);el('saveState').textContent='Saving...';saveTimer=setTimeout(async()=>{readFormIntoLog();await putLog(currentLog);await updateCounters();el('saveState').textContent='Saved';el('status').textContent=`Saved ${formatAuDate(currentLog.date)}`;refreshChart();schedulePushToCloud()},350)} async function loadDate(date){date=enforceStartDate(date);currentLog=await getLog(date);renderLog();await updateCounters();el('status').textContent=`Loaded ${formatAuDate(date)}`} function addDays(iso,days){const d=new Date(iso+'T00:00:00');d.setDate(d.getDate()+days);d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)} async function updateCounters(){
+  const all=await getAllLogs();
+  el('recordsCount').textContent=all.length;
+
+  if(!all.length){
+    el('elapsedSinceFirst').textContent='0d';
+    return;
+  }
+
+  const firstDate=all[0].date;
+  const latestDate=all[all.length-1].date;
+  const first=new Date(firstDate+'T00:00:00');
+  const latest=new Date(latestDate+'T00:00:00');
+  const days=Math.max(0,Math.round((latest-first)/(1000*60*60*24))+1);
+  const weeks=(days/7).toFixed(1);
+  const months=(days/30.4375).toFixed(1);
+
+  el('elapsedSinceFirst').textContent=`${days}d / ${weeks}w / ${months}m`;
+} function attachAutosave(id){el(id).addEventListener('input',()=>{queueSave();updateProteinTotals()});el(id).addEventListener('change',()=>{queueSave();updateProteinTotals()})}
+function csvEscape(v){const s=String(v??'');return'"'+s.replaceAll('"','""')+'"'} function proteinSummary(l){return(l.protein?.sources||[]).map(s=>`${s.name||''}: ${s.grams||''}g`.trim()).join(' | ')} function measurementsSummary(l){return(l.measurements||[]).map(m=>`${m.name||''}: ${m.value||''} ${m.unit||''}${m.time?' @ '+m.time:''}`.trim()).join(' | ')} function exercisesSummary(l){return(l.exercises||[]).map(x=>`${x.type||''} ${x.minutes||''}min ${x.distance||''}km ${x.notes||''}`.trim()).join(' | ')} function download(filename,content,mime){const blob=new Blob([content],{type:mime});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=filename;a.click();URL.revokeObjectURL(url)}
+async function exportCsv(){const all=await getAllLogs(),headers=['date','au_date',...checklistItems(),'protein_weight_kg','protein_g_per_kg','protein_target_g','protein_sources','weight_kg','waist_cm','fat_percent','left_grip_kg','right_grip_kg','bp_systolic_mmhg','bp_diastolic_mmhg','heart_rate_bpm','extra_measurements','fasting_glucose_mmol','post_dinner_glucose_mmol','two_hour_after_dinner_glucose_mmol','fasting_state','fasting_hours','fasting_notes','minoxidil_dose','minoxidil_taken','finasteride_dose','finasteride_taken','dermaroller','lasercap','alpecin','nizoral','hair_notes','measurements','exercises','snack','dinner','notes','updatedAt'],rows=[headers.join(',')];for(const log of all){const l=normaliseLog(log,log.date),row=[l.date,formatAuDate(l.date),...checklistItems().map(item=>l.checks?.[item]?'1':'0'),l.protein.weight,l.protein.perKg,l.protein.target,proteinSummary(l),l.fixedMeasurements?.weight||'',l.fixedMeasurements?.waist||'',l.fixedMeasurements?.fat||'',l.fixedMeasurements?.leftGrip||'',l.fixedMeasurements?.rightGrip||'',l.fixedMeasurements?.bpSys||'',l.fixedMeasurements?.bpDia||'',l.fixedMeasurements?.heartRate||'',customMeasurementsSummary(l),l.bloodSugar.fasting,l.bloodSugar.postDinner,l.bloodSugar.twoHourDinner,l.fastingStatus?.state||'',l.fastingStatus?.hours||'',l.fastingStatus?.notes||'',l.hairTreatment.minDose,l.hairTreatment.minTaken,l.hairTreatment.finDose,l.hairTreatment.finTaken,l.hairTreatment.dermaroller?'1':'0',l.hairTreatment.lasercap?'1':'0',l.hairTreatment.alpecin?'1':'0',l.hairTreatment.nizoral?'1':'0',l.hairTreatment.notes,measurementsSummary(l),exercisesSummary(l),l.snack,l.dinner,l.notes,l.updatedAt];rows.push(row.map(csvEscape).join(','))}download('health-tracker-export.csv',rows.join('\n'),'text/csv')}
+async function mergeCloudPayload(data){
+  const logs=Array.isArray(data)?data:data.logs;
+  if(!Array.isArray(logs))throw new Error('No logs array in cloud data');
+  let newItems=0;
+  if(Array.isArray(data.globalItems)){for(const item of data.globalItems){if(item&&!globalItems.includes(item)&&!defaultItems.includes(item)){globalItems.push(item);newItems++}}await saveGlobalItems()}
+  if(Array.isArray(data.globalExercises)){for(const ex of data.globalExercises){if(ex&&!globalExercises.includes(ex)){globalExercises.push(ex);newItems++}}await saveGlobalExercises()}
+  if(Array.isArray(data.globalMeasurements)){for(const m of data.globalMeasurements){if(m?.name&&!globalMeasurements.some(g=>g.name?.toLowerCase()===m.name.toLowerCase())){globalMeasurements.push(m);newItems++}}await saveGlobalMeasurements()}
+  if(Array.isArray(data.proteinSavedSources)){const srcName=s=>typeof s==='string'?s:(s?.name||'');for(const ps of data.proteinSavedSources){const name=srcName(ps);if(!name)continue;const idx=proteinSavedSources.findIndex(x=>srcName(x).toLowerCase()===name.toLowerCase());if(idx===-1){proteinSavedSources.push(ps);newItems++}else proteinSavedSources[idx]=ps}proteinSavedSources.sort((a,b)=>srcName(a).localeCompare(srcName(b)));await saveProteinSavedSources()}
+  if(data.startDateLock&&typeof data.startDateLock==='object'&&data.startDateLock.updatedAt&&(!startDateLock.updatedAt||data.startDateLock.updatedAt>startDateLock.updatedAt)){startDateLock={enabled:!!data.startDateLock.enabled,date:data.startDateLock.date||'',updatedAt:data.startDateLock.updatedAt};await putSetting('startDateLock',startDateLock)}
+  let updated=0,deleted=0;
+  for(const log of logs){
+    if(!log.date)continue;
+    const existing=await getRawLog(log.date);
+    const remoteNewer=!existing||!existing.updatedAt||(log.updatedAt&&log.updatedAt>existing.updatedAt);
+    if(remoteNewer){await putLog(normaliseLog(log,log.date));if(log.deleted)deleted++;else updated++}
+  }
+  return{updated,deleted,newItems};
+}
+async function pullFromCloud(){
+  if(!cloudSync.token||!cloudSync.gistId){el('cloudStatus').textContent='Add a token and gist ID first.';return}
+  el('cloudStatus').textContent='Pulling...';
+  try{
+    const res=await fetch(`https://api.github.com/gists/${cloudSync.gistId}`,{headers:{Authorization:'token '+cloudSync.token,Accept:'application/vnd.github+json'}});
+    captureClockOffset(res);
+    if(!res.ok)throw new Error('GitHub error '+res.status);
+    const gist=await res.json();
+    const file=gist.files?.[cloudSync.filename];
+    if(!file){el('cloudStatus').textContent='Gist has no data yet, will create on next push.';return}
+    const data=JSON.parse(file.content);
+    const{updated,deleted,newItems}=await mergeCloudPayload(data);
+    cloudSync.lastSynced=new Date().toISOString();
+    await saveCloudSync();
+    renderChecklist();
+    await loadDate(el('logDate').value||todayIso());
+    if(typeof refreshChart==='function')refreshChart();
+    el('cloudStatus').textContent=`Pulled from cloud: ${updated} day(s) updated, ${deleted} deleted, ${newItems} list item(s) added, ${new Date().toLocaleTimeString()}`;
+  }catch(err){el('cloudStatus').textContent='Pull failed: '+err.message}
+}
+async function pushToCloud(){
+  if(!cloudSync.token||!cloudSync.gistId)return;
+  try{
+    const all=await getAllLogsRaw();
+    const payload=JSON.stringify({version:24,exportedAt:new Date().toISOString(),globalItems,globalExercises,globalMeasurements,proteinSavedSources,startDateLock,logs:all},null,2);
+    const res=await fetch(`https://api.github.com/gists/${cloudSync.gistId}`,{method:'PATCH',headers:{Authorization:'token '+cloudSync.token,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify({files:{[cloudSync.filename]:{content:payload}}})});
+    captureClockOffset(res);
+    if(!res.ok)throw new Error('GitHub error '+res.status);
+    cloudSync.lastSynced=new Date().toISOString();
+    await saveCloudSync();
+    el('cloudStatus').textContent='Pushed to cloud '+new Date().toLocaleTimeString();
+  }catch(err){el('cloudStatus').textContent='Push failed: '+err.message}
+}
+function schedulePushToCloud(){if(!cloudSync.enabled)return;clearTimeout(cloudPushTimer);cloudPushTimer=setTimeout(pushToCloud,2000)}
+async function createGist(){
+  if(!cloudSync.token){el('cloudStatus').textContent='Enter a token first.';return}
+  el('cloudStatus').textContent='Creating gist...';
+  try{
+    const res=await fetch('https://api.github.com/gists',{method:'POST',headers:{Authorization:'token '+cloudSync.token,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify({description:'Health tracker sync data',public:false,files:{[cloudSync.filename]:{content:'{"logs":[]}'}}})});
+    if(!res.ok)throw new Error('GitHub error '+res.status);
+    const gist=await res.json();
+    cloudSync.gistId=gist.id;
+    el('cloudGistId').value=gist.id;
+    await saveCloudSync();
+    el('cloudStatus').textContent=`Created private gist ${gist.id}. Copy this same ID into the app on your other device.`;
+  }catch(err){el('cloudStatus').textContent='Create failed: '+err.message}
+}
+async function exportJson(){const all=await getAllLogs();download('health-tracker-backup.json',JSON.stringify({version:24,exportedAt:new Date().toISOString(),globalItems,globalExercises,globalMeasurements,proteinSavedSources,logs:all},null,2),'application/json')} async function importJsonFile(file){const data=JSON.parse(await file.text()),logs=Array.isArray(data)?data:data.logs;if(!Array.isArray(logs))throw new Error('No logs array found');if(Array.isArray(data.globalItems)){for(const item of data.globalItems){if(item&&!globalItems.includes(item)&&!defaultItems.includes(item))globalItems.push(item)}await saveGlobalItems()}if(Array.isArray(data.globalExercises)){for(const ex of data.globalExercises){if(ex&&!globalExercises.includes(ex))globalExercises.push(ex)}await saveGlobalExercises()}if(Array.isArray(data.globalMeasurements)){for(const m of data.globalMeasurements){if(m?.name&&!globalMeasurements.some(g=>g.name?.toLowerCase()===m.name.toLowerCase()))globalMeasurements.push(m)}await saveGlobalMeasurements()}if(Array.isArray(data.proteinSavedSources)){const srcName=s=>typeof s==='string'?s:(s?.name||'');for(const ps of data.proteinSavedSources){const name=srcName(ps);if(!name)continue;const idx=proteinSavedSources.findIndex(x=>srcName(x).toLowerCase()===name.toLowerCase());if(idx===-1)proteinSavedSources.push(ps);else proteinSavedSources[idx]=ps}proteinSavedSources.sort((a,b)=>srcName(a).localeCompare(srcName(b)));await saveProteinSavedSources()}for(const log of logs){if(log.date)await putLog(normaliseLog(log,log.date))}await loadDate(el('logDate').value||todayIso());el('status').textContent=`Imported ${logs.length} records`}
+
+function parseNumber(value){if(value===null||value===undefined)return null;const n=parseFloat(String(value).replace(/[^0-9.\-]/g,''));return Number.isFinite(n)?n:null}
+function proteinTotalForLog(log){return(log.protein?.sources||[]).reduce((sum,s)=>sum+(parseNumber(s.grams)||0),0)}
+function exerciseTotalForLog(log,key){return(log.exercises||[]).reduce((sum,ex)=>sum+(parseNumber(ex[key])||0),0)}
+function getMeasurementValue(log,name){const found=(log.measurements||[]).find(m=>(m.name||'').toLowerCase()===name.toLowerCase());return found?parseNumber(found.value):null}
+function chartItemsForCategory(category){
+ if(category==='measurement'){const names=[...new Set([...defaultMeasurements.map(m=>m.name),...globalMeasurements.map(m=>m.name).filter(Boolean)])];return names.map(name=>({value:name,label:name}))}
+ if(category==='fixedMeasurements'){const extras=[...new Set((currentLog.customMeasurements||[]).map(m=>m.name).filter(Boolean))].map(name=>({value:'custom:'+name,label:name}));return[{value:'weight',label:'Weight kg'},{value:'waist',label:'Waist mm'},{value:'fat',label:'Body fat %'},{value:'leftGrip',label:'Left grip strength kg'},{value:'rightGrip',label:'Right grip strength kg'},{value:'bpSys',label:'Blood pressure systolic'},{value:'bpDia',label:'Blood pressure diastolic'},{value:'heartRate',label:'Heart rate bpm'},...extras];}if(category==='bloodSugar')return[{value:'fasting',label:'Fasting blood glucose'},{value:'postDinner',label:'Post dinner sugar'},{value:'twoHourDinner',label:'2 hours after dinner'}];
+ if(category==='protein')return[{value:'total',label:'Protein eaten'},{value:'target',label:'Protein target'},{value:'remaining',label:'Protein remaining'}];
+ if(category==='fasting')return[{value:'hours',label:'Fasting hours'}];
+ if(category==='exercise')return[{value:'minutes',label:'Exercise minutes'},{value:'calories',label:'Exercise calories'},{value:'distance',label:'Exercise distance km'}];
+ return[];
+}
+function updateChartItemOptions(){const category=el('chartCategory').value;const select=el('chartItem');select.innerHTML='';chartItemsForCategory(category).forEach(item=>{const opt=document.createElement('option');opt.value=item.value;opt.textContent=item.label;select.appendChild(opt)})}
+function updateChartItemOptionsIfEmpty(){if(el('chartItem')&&el('chartItem').options.length===0)updateChartItemOptions()}
+function getChartValue(log,category,item){
+ if(category==='measurement')return getMeasurementValue(log,item);if(category==='fixedMeasurements'){if(item.startsWith('custom:')){const name=item.slice(7);const found=(log.customMeasurements||[]).find(m=>(m.name||'').toLowerCase()===name.toLowerCase());return found?parseNumber(found.value):null}return parseNumber(log.fixedMeasurements?.[item]);}
+ if(category==='bloodSugar')return parseNumber(log.bloodSugar?.[item]);
+ if(category==='protein'){const total=proteinTotalForLog(log);const weight=parseNumber(log.protein?.weight)||0;const perKg=parseNumber(log.protein?.perKg)||0;const manual=parseNumber(log.protein?.target)||0;const target=manual||(weight*perKg)||0;if(item==='total')return total;if(item==='target')return target||null;if(item==='remaining')return Math.max(target-total,0)}
+ if(category==='fasting')return parseNumber(log.fastingStatus?.hours);
+ if(category==='exercise')return exerciseTotalForLog(log,item);
+ return null;
+}
+async function buildChartData(){const category=el('chartCategory').value;const item=el('chartItem').value;const range=el('chartRange').value;let logs=await getAllLogs();if(range!=='all')logs=logs.slice(-Number(range));return logs.map(log=>({date:formatAuDate(log.date).slice(0,5),value:getChartValue(log,category,item)})).filter(row=>row.value!==null&&row.value!==''&&!Number.isNaN(row.value))}
+function drawLineChart(rows,label){
+ const canvas=el('chartCanvas');if(!canvas)return;const ctx=canvas.getContext('2d');const w=canvas.width,h=canvas.height;ctx.clearRect(0,0,w,h);ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);ctx.strokeStyle='#d1d5db';ctx.lineWidth=1;const left=55,right=20,top=25,bottom=55;const plotW=w-left-right,plotH=h-top-bottom;ctx.strokeRect(left,top,plotW,plotH);
+ if(rows.length<1){el('chartStatus').textContent='No numeric data found for this chart yet.';return}
+ const values=rows.map(r=>r.value);let min=Math.min(...values),max=Math.max(...values);if(min===max){min=min-1;max=max+1}
+ const yFor=v=>top+plotH-((v-min)/(max-min))*plotH;const xFor=i=>left+(rows.length===1?plotW/2:(i/(rows.length-1))*plotW);
+ ctx.fillStyle='#374151';ctx.font='13px system-ui';ctx.fillText(label,left,16);ctx.fillStyle='#6b7280';ctx.font='11px system-ui';ctx.fillText(max.toFixed(1),6,top+5);ctx.fillText(min.toFixed(1),6,top+plotH);
+ ctx.strokeStyle='#2563eb';ctx.lineWidth=3;ctx.beginPath();rows.forEach((row,i)=>{const x=xFor(i),y=yFor(row.value);if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)});ctx.stroke();
+ ctx.fillStyle='#2563eb';rows.forEach((row,i)=>{const x=xFor(i),y=yFor(row.value);ctx.beginPath();ctx.arc(x,y,4,0,Math.PI*2);ctx.fill()});
+ ctx.fillStyle='#374151';ctx.font='10px system-ui';rows.forEach((row,i)=>{if(rows.length<=10||i%Math.ceil(rows.length/8)===0||i===rows.length-1){ctx.save();ctx.translate(xFor(i),h-30);ctx.rotate(-Math.PI/4);ctx.fillText(row.date,0,0);ctx.restore()}});
+ el('chartStatus').textContent=`Showing ${rows.length} numeric records.`;
+}
+async function refreshChart(){if(!el('chartCategory'))return;updateChartItemOptionsIfEmpty();const rows=await buildChartData();const categoryText=el('chartCategory').selectedOptions[0]?.textContent||'Chart';const itemText=el('chartItem').selectedOptions[0]?.textContent||'Value';drawLineChart(rows,`${categoryText}: ${itemText}`)}
+
+async function init(){db=await openDb();await loadGlobalItems();await loadStartDateLock();await loadCloudSync();el('cloudToken').value=cloudSync.token||'';el('cloudGistId').value=cloudSync.gistId||'';el('cloudEnabled').checked=!!cloudSync.enabled;if(cloudSync.lastSynced)el('cloudStatus').textContent='Last synced '+new Date(cloudSync.lastSynced).toLocaleString();el('cloudToken').addEventListener('change',async()=>{cloudSync.token=el('cloudToken').value.trim();await saveCloudSync()});el('cloudGistId').addEventListener('change',async()=>{cloudSync.gistId=el('cloudGistId').value.trim();await saveCloudSync()});el('cloudEnabled').addEventListener('change',async()=>{cloudSync.enabled=el('cloudEnabled').checked;await saveCloudSync();if(cloudSync.enabled)pullFromCloud()});el('createGistBtn').addEventListener('click',createGist);el('syncNowBtn').addEventListener('click',async()=>{await pullFromCloud();const pullMsg=el('cloudStatus').textContent;await pushToCloud();el('cloudStatus').textContent=pullMsg+' — '+el('cloudStatus').textContent});if(cloudSync.enabled&&cloudSync.token&&cloudSync.gistId){await pullFromCloud()}el('logDate').value=todayIso();await loadDate(todayIso());el('logDate').addEventListener('change',async()=>{await saveWholeDayNow();await loadDate(el('logDate').value)});el('prevDay').addEventListener('click',()=>loadDate(addDays(el('logDate').value,-1)));el('nextDay').addEventListener('click',()=>loadDate(addDays(el('logDate').value,1)));el('saveWholeDay').addEventListener('click',saveWholeDayNow);el('startDateLockEnabled').addEventListener('change',async()=>{startDateLock.enabled=el('startDateLockEnabled').checked;if(startDateLock.enabled&&!startDateLock.date){startDateLock.date=el('logDate').value||todayIso();el('startDateLockValue').value=startDateLock.date}await saveStartDateLock();if(startDateLock.enabled)await loadDate(el('logDate').value);renderStartDateLock();schedulePushToCloud()});el('startDateLockValue').addEventListener('change',async()=>{startDateLock.date=el('startDateLockValue').value;await saveStartDateLock();if(startDateLock.enabled)await loadDate(el('logDate').value);schedulePushToCloud()});el('setStartDate').addEventListener('click',async()=>{startDateLock.date=el('logDate').value||todayIso();startDateLock.enabled=true;await saveStartDateLock();renderStartDateLock();el('status').textContent=`Start date locked at ${formatAuDate(startDateLock.date)}`;schedulePushToCloud()});['proteinWeight','proteinPerKg','proteinTarget','measureWeight','measureWaist','measureFat','measureLeftGrip','measureRightGrip','measureBPSys','measureBPDia','measureHeartRate','fastingGlucose','postDinnerGlucose','twoHourDinnerGlucose','fastingState','fastingHours','fastingNotes','minDose','minTaken','finDose','finTaken','dermarollerDone','lasercapDone','alpecinDone','nizoralDone','hairNotes','snack','dinner','notes'].forEach(attachAutosave);updateChartItemOptions();el('chartCategory').addEventListener('change',()=>{updateChartItemOptions();refreshChart()});el('chartItem').addEventListener('change',refreshChart);el('chartRange').addEventListener('change',refreshChart);el('refreshCharts').addEventListener('click',refreshChart);refreshChart();el('savedProteinSource').addEventListener('change',()=>{const sel=el('savedProteinSource');const opt=sel.selectedOptions[0];if(sel.value&&opt){el('proteinSourceName').value=opt.dataset.name||sel.value;el('proteinSourceGrams').value=opt.dataset.grams||'';el('proteinSourceNotes').value=opt.dataset.notes||''}else if(!sel.value){el('proteinSourceName').value='';el('proteinSourceGrams').value='';el('proteinSourceNotes').value=''}});el('addProteinEntry').addEventListener('click',addProteinEntry);el('addCustomMeasurement').addEventListener('click',()=>{currentLog.customMeasurements=Array.isArray(currentLog.customMeasurements)?currentLog.customMeasurements:[];currentLog.customMeasurements.push({name:'',value:'',unit:'',time:'',notes:''});renderCustomMeasurements();queueSave()});if(el('addMeasurement'))el('addMeasurement').addEventListener('click',async()=>{
+    const name=prompt('Measurement name to add for all days?');
+    if(!name)return;
+    const clean=name.trim();
+    if(!clean)return;
+
+    const unit=prompt('Default unit? Example: kg, mmol/L, mm, %') || '';
+
+    if(!globalMeasurements.some(m=>m.name?.toLowerCase()===clean.toLowerCase())){
+      globalMeasurements.push({
+        name:clean,
+        unit:unit,
+        value:'',
+        time:'',
+        notes:''
+      });
+      await saveGlobalMeasurements();
+    }
+
+    currentLog=normaliseLog(currentLog,currentLog.date);
+    renderAllLists();
+    queueSave();
+    el('status').textContent=`Added measurement ${clean} to all days`;
+  });el('addExercise').addEventListener('click',()=>{
+    if(!Array.isArray(currentLog.exercises))currentLog.exercises=[];
+    currentLog.exercises.push({type:'',minutes:'',calories:'',distance:'',notes:''});
+    renderAllLists();
+    queueSave();
+  });el('addCustom').addEventListener('click',async()=>{const name=prompt('Vitamin/supplement name to add for all days?');if(!name)return;const clean=name.trim();if(!clean)return;if(!globalItems.includes(clean)&&!defaultItems.includes(clean)){globalItems.push(clean);await saveGlobalItems();renderChecklist();el('status').textContent=`Added ${clean} to all days`;queueSave()}else alert('That item is already in the daily checklist.')});el('clearDay').addEventListener('click',async()=>{if(!confirm(`Clear data for ${formatAuDate(currentLog.date)}?`))return;await deleteLog(currentLog.date);await loadDate(currentLog.date);schedulePushToCloud()});el('clearAll').addEventListener('click',async()=>{if(!confirm('Clear ALL daily records from this browser? Global vitamin list will stay. This will also clear them on any device synced to the same cloud gist.'))return;await clearAllLogs();await loadDate(todayIso());el('status').textContent='All daily records cleared';schedulePushToCloud()});el('exportJson').addEventListener('click',exportJson);el('exportCsv').addEventListener('click',exportCsv);el('importBtn').addEventListener('click',()=>el('importFile').click());el('importFile').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;try{await importJsonFile(file)}catch(err){alert('Import failed: '+err.message)}e.target.value=''})}
+init().catch(err=>{console.error(err);document.body.innerHTML='<main><h2>App failed to start</h2><p>'+err.message+'</p></main>'});
+async function flushPendingSaves(){if(saveTimer){clearTimeout(saveTimer);saveTimer=null;readFormIntoLog();await putLog(currentLog);await updateCounters()}if(cloudPushTimer){clearTimeout(cloudPushTimer);cloudPushTimer=null}if(cloudSync.enabled&&cloudSync.token&&cloudSync.gistId)await pushToCloud()}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'){flushPendingSaves()}else if(document.visibilityState==='visible'&&cloudSync.enabled&&cloudSync.token&&cloudSync.gistId){pullFromCloud()}});
+window.addEventListener('pagehide',flushPendingSaves);
+window.addEventListener('pageshow',e=>{if(e.persisted&&cloudSync.enabled&&cloudSync.token&&cloudSync.gistId)pullFromCloud()});
+</script>
+</body>
+</html>
